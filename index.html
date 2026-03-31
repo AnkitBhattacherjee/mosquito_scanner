@@ -1,0 +1,984 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>🦟 MosquitoScan Pro</title>
+<link href="https://fonts.googleapis.com/css2?family=Bangers&family=VT323&display=swap" rel="stylesheet">
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+
+body {
+  background:#000;
+  color:#fff;
+  font-family:'VT323', monospace;
+  height:100dvh;
+  overflow:hidden;
+  user-select:none;
+  -webkit-user-select:none;
+  touch-action: manipulation;
+}
+
+/* ====== LOADING ====== */
+#loading {
+  position:fixed; inset:0;
+  background:#000;
+  display:flex; flex-direction:column;
+  align-items:center; justify-content:center;
+  z-index:999;
+}
+.ld-icon { font-size:80px; animation:ld-hover 1.2s ease-in-out infinite; }
+@keyframes ld-hover {
+  0%,100% { transform:translateY(0) rotate(-15deg); }
+  50% { transform:translateY(-22px) rotate(15deg); }
+}
+.ld-title {
+  font-family:'Bangers',cursive;
+  font-size:clamp(28px,7vw,52px);
+  color:#ff6600;
+  letter-spacing:4px;
+  margin-top:18px;
+}
+.ld-status {
+  font-size:clamp(14px,3vw,18px);
+  color:#555;
+  margin-top:10px;
+  min-height:24px;
+  text-align:center;
+  padding:0 20px;
+}
+.ld-bar {
+  width:220px; height:4px;
+  background:#1a1a1a;
+  border-radius:2px;
+  margin-top:22px;
+  overflow:hidden;
+}
+.ld-bar-fill {
+  height:100%;
+  background:linear-gradient(90deg,#ff6600,#ff2200);
+  border-radius:2px;
+  width:0;
+  transition:width 0.4s ease;
+}
+.ld-dots {
+  display:flex; gap:8px; margin-top:24px;
+}
+.ld-dots span {
+  width:10px; height:10px;
+  background:#ff6600; border-radius:50%;
+  animation:dot 1s ease-in-out infinite alternate;
+}
+.ld-dots span:nth-child(2) { animation-delay:0.3s; }
+.ld-dots span:nth-child(3) { animation-delay:0.6s; }
+@keyframes dot { from{opacity:0.2;transform:scale(0.7)} to{opacity:1;transform:scale(1.3)} }
+
+/* ====== MAIN CAMERA ====== */
+#main {
+  position:fixed; inset:0;
+  display:none;
+}
+video {
+  position:absolute; inset:0;
+  width:100%; height:100%;
+  object-fit:cover;
+  transform:scaleX(-1);
+  opacity:0;
+  pointer-events:none;
+}
+#overlay {
+  position:absolute; inset:0;
+  width:100%; height:100%;
+}
+
+/* ---- Warning banner ---- */
+#warning {
+  position:absolute; top:0; left:0; right:0;
+  padding:10px 14px;
+  text-align:center;
+  font-family:'Bangers',cursive;
+  font-size:clamp(17px,4vw,26px);
+  letter-spacing:2px;
+  display:none;
+  background:#cc0000;
+  animation:warn-pulse 0.5s ease-in-out infinite alternate;
+  z-index:10;
+}
+@keyframes warn-pulse { from{background:#ff0000} to{background:#aa0000} }
+
+/* ---- Corner threat indicators ---- */
+#corners { position:absolute; inset:0; pointer-events:none; display:none; z-index:10; }
+.corner {
+  position:absolute; width:48px; height:48px;
+  border:3px solid #ff0000;
+  animation:cblink 0.45s ease-in-out infinite alternate;
+}
+@keyframes cblink { from{opacity:1} to{opacity:0.15} }
+.c-tl { top:52px; left:0; border-right:none; border-bottom:none; }
+.c-tr { top:52px; right:0; border-left:none; border-bottom:none; }
+.c-bl { bottom:0; left:0; border-right:none; border-top:none; }
+.c-br { bottom:0; right:0; border-left:none; border-top:none; }
+
+/* ---- Status box ---- */
+#status {
+  position:absolute; top:60px; left:50%; transform:translateX(-50%);
+  background:rgba(0,0,0,0.75);
+  border:1.5px solid #00ff55;
+  padding:8px 18px; border-radius:6px;
+  font-size:clamp(13px,2.8vw,17px);
+  color:#00ff55;
+  text-align:center; white-space:nowrap;
+  display:none; z-index:10;
+}
+
+/* ---- Scan line ---- */
+#scanline {
+  position:absolute; left:0; right:0; height:2px;
+  background:linear-gradient(90deg,transparent,#00ff55 50%,transparent);
+  animation:scan 2s linear infinite;
+  display:none; z-index:10;
+}
+@keyframes scan { 0%{top:0} 100%{top:100%} }
+
+/* ---- No face message ---- */
+#no-face {
+  position:absolute; top:50%; left:50%; transform:translate(-50%,-50%);
+  font-family:'Bangers',cursive;
+  font-size:clamp(22px,5.5vw,38px);
+  text-align:center; line-height:1.4;
+  display:none; z-index:10;
+  text-shadow:0 2px 10px rgba(0,0,0,0.8);
+}
+
+/* ---- Timer ---- */
+#timer {
+  position:absolute; bottom:80px; left:50%; transform:translateX(-50%);
+  font-family:'Bangers',cursive;
+  font-size:clamp(70px,18vw,110px);
+  color:#fff;
+  text-shadow:0 0 25px #ff0000,0 0 50px #ff000055;
+  display:none; z-index:10;
+  line-height:1;
+}
+#timer.urgent { color:#ff0000; animation:timer-shake 0.3s ease-in-out infinite alternate; }
+@keyframes timer-shake {
+  from { transform:translateX(-50%) scale(1); }
+  to { transform:translateX(-50%) scale(1.15); }
+}
+
+/* ---- Slap hint ---- */
+#hint {
+  position:absolute; bottom:18px; left:50%; transform:translateX(-50%);
+  background:rgba(255,50,0,0.92);
+  padding:9px 22px; border-radius:40px;
+  font-size:clamp(14px,3.2vw,20px);
+  white-space:nowrap;
+  display:none; z-index:10;
+  animation:bob 1s ease-in-out infinite;
+  box-shadow:0 4px 20px rgba(255,0,0,0.5);
+}
+@keyframes bob {
+  0%,100% { transform:translateX(-50%) translateY(0); }
+  50% { transform:translateX(-50%) translateY(-7px); }
+}
+
+/* ====== APRIL FOOL SCREEN ====== */
+#af {
+  position:fixed; inset:0;
+  display:none;
+  flex-direction:column;
+  align-items:center; justify-content:center;
+  z-index:2000; overflow:hidden;
+}
+#af-bg {
+  position:absolute; inset:0;
+  width:100%; height:100%;
+}
+#af-content {
+  position:relative; z-index:10;
+  text-align:center; padding:20px;
+  animation:pop-in 0.65s cubic-bezier(0.34,1.56,0.64,1) forwards;
+}
+@keyframes pop-in {
+  from { transform:scale(0) rotate(-18deg); opacity:0; }
+  to   { transform:scale(1) rotate(0deg);  opacity:1; }
+}
+.af-title {
+  font-family:'Bangers',cursive;
+  font-size:clamp(64px,19vw,140px);
+  line-height:0.88;
+  color:#fff;
+  text-shadow:
+    5px 5px 0 #ff0000,
+    -3px -3px 0 #ffdd00,
+    10px 10px 25px rgba(0,0,0,0.7);
+  letter-spacing:5px;
+}
+.af-emoji {
+  display:block;
+  font-size:clamp(50px,12vw,85px);
+  margin:14px 0;
+  animation:spin 0.8s linear infinite;
+}
+@keyframes spin { from{transform:rotate(0deg)} to{transform:rotate(360deg)} }
+.af-sub {
+  font-family:'Bangers',cursive;
+  font-size:clamp(22px,6vw,44px);
+  color:#ffdd00;
+  text-shadow:3px 3px 0 #ff6600;
+}
+.af-msg {
+  font-size:clamp(15px,3vw,21px);
+  color:rgba(255,255,255,0.92);
+  margin-top:14px;
+  line-height:1.7;
+}
+#af-again {
+  margin-top:22px;
+  padding:12px 32px;
+  background:#ff0000;
+  color:#fff;
+  border:none; border-radius:40px;
+  font-family:'Bangers',cursive;
+  font-size:clamp(20px,4.5vw,30px);
+  letter-spacing:2px;
+  cursor:pointer;
+  box-shadow:0 4px 20px rgba(255,0,0,0.5);
+  transition:transform 0.2s,box-shadow 0.2s;
+}
+#af-again:hover,#af-again:active { transform:scale(1.08); box-shadow:0 6px 30px rgba(255,0,0,0.8); }
+
+/* Confetti */
+.confetti {
+  position:absolute;
+  animation:fall linear forwards;
+}
+@keyframes fall {
+  0%   { transform:translateY(-30px) rotate(0deg);   opacity:1; }
+  100% { transform:translateY(115vh) rotate(720deg); opacity:0.3; }
+}
+</style>
+</head>
+<body>
+
+<!-- LOADING -->
+<div id="loading">
+  <div class="ld-icon">🦟</div>
+  <div class="ld-title">MOSQUITOSCAN PRO</div>
+  <div class="ld-status" id="ld-status">Initializing sensors...</div>
+  <div class="ld-bar"><div class="ld-bar-fill" id="ld-fill"></div></div>
+  <div class="ld-dots">
+    <span></span><span></span><span></span>
+  </div>
+</div>
+
+<!-- MAIN CAMERA VIEW -->
+<div id="main">
+  <video id="vid" autoplay playsinline muted></video>
+  <canvas id="overlay"></canvas>
+
+  <div id="scanline"></div>
+  <div id="warning">🦟 MOSQUITO DETECTED ON YOUR FACE! SWAT IT NOW! 🦟</div>
+
+  <div id="corners">
+    <div class="corner c-tl"></div>
+    <div class="corner c-tr"></div>
+    <div class="corner c-bl"></div>
+    <div class="corner c-br"></div>
+  </div>
+
+  <div id="status">👁 SCANNING FOR MOSQUITOES...</div>
+  <div id="no-face">📸 Face the camera<br>to begin scan</div>
+  <div id="timer">30</div>
+  <div id="hint">👋 SLAP YOUR FACE TO KILL IT!</div>
+</div>
+
+<!-- APRIL FOOL REVEAL -->
+<div id="af">
+  <canvas id="af-bg"></canvas>
+  <div id="af-content">
+    <div class="af-title">APRIL<br>FOOL!</div>
+    <span class="af-emoji">🤣</span>
+    <div class="af-sub" id="af-sub">YOU SLAPPED YOURSELF!</div>
+    <div class="af-msg" id="af-msg">There was NO mosquito! 🦟<br>Happy April Fool's Day! 🎉</div>
+    <button id="af-again" onclick="location.reload()">🎯 TRICK SOMEONE ELSE</button>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@3.21.0/dist/tf.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/blazeface@0.0.7/dist/blazeface.js"></script>
+
+<script>
+// ================================================================
+//  🦟 APRIL FOOL MOSQUITO TRAP  —  by Claude
+// ================================================================
+
+const $ = id => document.getElementById(id);
+
+const vid   = $('vid');
+const cvs   = $('overlay');
+const ctx   = cvs.getContext('2d', { willReadFrequently: true });
+
+let state       = 'loading';   // loading|scanning|active|revealed
+let model       = null;
+let faceData    = null;
+let lastFace    = null;        // last known face (for distortion)
+let timer       = 30;
+let timerIntv   = null;
+let prevPx      = null;
+let motionBuf   = [];
+let baseMotion  = 5;
+let audioCtx    = null;
+let oscNode     = null;
+let gainNode    = null;
+let animId      = null;
+let lastT       = 0;
+
+// Mosquito state
+const mosq = {
+  x:0, y:0, tx:200, ty:200,
+  angle:0, wp:0,           // wing phase
+  size:28
+};
+
+// ----------------------------------------------------------------
+//  INIT
+// ----------------------------------------------------------------
+async function init() {
+  try {
+    setLdStatus('Requesting camera access...', 15);
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode:'user', width:{ideal:640}, height:{ideal:480} },
+      audio: false
+    });
+    vid.srcObject = stream;
+    await new Promise(r => vid.onloadedmetadata = r);
+    await vid.play();
+
+    setLdStatus('Loading face-detection AI...', 50);
+    model = await blazeface.load();
+
+    setLdStatus('Deploying mosquitoes... 🦟', 85);
+    await sleep(700);
+    setLdStatus('Ready!', 100);
+    await sleep(300);
+
+    // Canvas = full viewport
+    cvs.width  = window.innerWidth;
+    cvs.height = window.innerHeight;
+    window.addEventListener('resize', () => {
+      cvs.width  = window.innerWidth;
+      cvs.height = window.innerHeight;
+    });
+
+    $('loading').style.display = 'none';
+    $('main').style.display    = 'block';
+    show('status'); show('scanline'); show('no-face');
+
+    state = 'scanning';
+
+    // Mobile: DeviceMotionEvent for slap (accelerometer spike)
+    if (window.DeviceMotionEvent) {
+      const reqPerm = DeviceMotionEvent.requestPermission;
+      if (typeof reqPerm === 'function') {
+        reqPerm().then(r => {
+          if (r === 'granted') attachMotion();
+        }).catch(() => {});
+      } else {
+        attachMotion();
+      }
+    }
+
+    animId = requestAnimationFrame(loop);
+
+  } catch(err) {
+    setLdStatus('⚠ Error: ' + err.message +
+                '. Please allow camera access & reload.', 0);
+  }
+}
+
+function attachMotion() {
+  window.addEventListener('devicemotion', e => {
+    if (state !== 'active') return;
+    const a = e.acceleration || e.accelerationIncludingGravity;
+    if (a && Math.abs(a.x||0) + Math.abs(a.y||0) + Math.abs(a.z||0) > 16)
+      triggerSlap();
+  });
+}
+
+function setLdStatus(msg, pct) {
+  $('ld-status').textContent = msg;
+  $('ld-fill').style.width   = pct + '%';
+}
+function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+function show(id)  { $(id).style.display = 'block'; }
+function hide(id)  { $(id).style.display = 'none'; }
+
+// ----------------------------------------------------------------
+//  MAIN LOOP
+// ----------------------------------------------------------------
+async function loop(t) {
+  if (state === 'revealed') return;
+  const dt = Math.min((t - lastT) / 1000, 0.1);
+  lastT = t;
+  await tick(dt);
+  animId = requestAnimationFrame(loop);
+}
+
+async function tick(dt) {
+  const W = cvs.width, H = cvs.height;
+
+  // Draw mirrored video
+  ctx.save();
+  ctx.translate(W, 0);
+  ctx.scale(-1, 1);
+  ctx.drawImage(vid, 0, 0, W, H);
+  ctx.restore();
+
+  // Vignette in active mode
+  if (state === 'active') {
+    const vg = ctx.createRadialGradient(W/2, H/2, H*.28, W/2, H/2, H*.85);
+    vg.addColorStop(0, 'rgba(0,0,0,0)');
+    vg.addColorStop(1, 'rgba(0,0,0,0.55)');
+    ctx.fillStyle = vg;
+    ctx.fillRect(0, 0, W, H);
+  }
+
+  // Face detection every frame (blazeface is fast)
+  if (vid.readyState >= 2) {
+    let preds = [];
+    try { preds = await model.estimateFaces(vid, false); } catch(e) {}
+
+    if (preds.length > 0) {
+      const p = preds[0];
+      const sx = W / vid.videoWidth;
+      const sy = H / vid.videoHeight;
+
+      // Mirror coordinates to match flipped video
+      faceData = {
+        topLeft:     [W - p.bottomRight[0]*sx,  p.topLeft[1]*sy],
+        bottomRight: [W - p.topLeft[0]*sx,       p.bottomRight[1]*sy],
+        landmarks:   p.landmarks.map(l => [W - l[0]*sx, l[1]*sy])
+      };
+      lastFace = faceData;
+      hide('no-face');
+
+      if (state === 'scanning') activateMosquito();
+    } else {
+      faceData = null;
+      if (state === 'scanning') show('no-face');
+    }
+  }
+
+  if (state === 'active') {
+    updateMosquito(dt);
+    drawFaceBox();
+    drawMosquito(mosq.x, mosq.y, mosq.size);
+    detectSlap();
+  }
+}
+
+// ----------------------------------------------------------------
+//  ACTIVATE
+// ----------------------------------------------------------------
+function activateMosquito() {
+  state = 'active';
+
+  hide('no-face'); hide('scanline'); hide('status');
+  show('warning'); show('corners'); show('timer'); show('hint');
+
+  if (faceData) {
+    const [tx,ty] = faceData.topLeft;
+    const [bx,by] = faceData.bottomRight;
+    mosq.x = mosq.tx = (tx+bx)/2;
+    mosq.y = mosq.ty = ty;
+    mosq.size = Math.max(22, (bx-tx) * 0.11);
+  }
+
+  // Countdown
+  $('timer').textContent = '30';
+  timerIntv = setInterval(() => {
+    timer--;
+    $('timer').textContent = String(timer).padStart(2,'0');
+    if (timer <= 10) $('timer').classList.add('urgent');
+    if (timer <= 0)  { clearInterval(timerIntv); triggerTimeout(); }
+  }, 1000);
+
+  startBuzz();
+}
+
+// ----------------------------------------------------------------
+//  MOSQUITO
+// ----------------------------------------------------------------
+function updateMosquito(dt) {
+  mosq.wp    += dt * 38;
+  mosq.angle += dt * 1.8;
+
+  // Randomly pick new target point on face
+  if (faceData && Math.random() < 0.018) {
+    const [tx,ty] = faceData.topLeft;
+    const [bx,by] = faceData.bottomRight;
+    mosq.tx = tx + Math.random() * (bx - tx);
+    mosq.ty = ty + Math.random() * (by - ty);
+  }
+
+  const dx = mosq.tx - mosq.x;
+  const dy = mosq.ty - mosq.y;
+  const d  = Math.hypot(dx, dy);
+  const spd = 110 + Math.sin(mosq.angle * 2.3) * 45;
+  if (d > 5) { mosq.x += dx/d * spd * dt; mosq.y += dy/d * spd * dt; }
+
+  // Erratic flutter
+  mosq.x += Math.sin(mosq.angle * 4.3) * 2.8;
+  mosq.y += Math.cos(mosq.angle * 3.8) * 2.2;
+
+  // Update buzz pitch by proximity to face center
+  if (oscNode && faceData) {
+    const fcx = (faceData.topLeft[0] + faceData.bottomRight[0]) / 2;
+    const fcy = (faceData.topLeft[1] + faceData.bottomRight[1]) / 2;
+    const dist = Math.hypot(mosq.x - fcx, mosq.y - fcy);
+    const fw   = faceData.bottomRight[0] - faceData.topLeft[0];
+    const prox = Math.max(0, 1 - dist / (fw * 1.6));
+    try {
+      oscNode.frequency.setTargetAtTime(155 + prox*130, audioCtx.currentTime, 0.2);
+      gainNode.gain.setTargetAtTime(0.012 + prox*0.055, audioCtx.currentTime, 0.2);
+    } catch(e) {}
+  }
+}
+
+function drawFaceBox() {
+  if (!faceData) return;
+  const [tx,ty] = faceData.topLeft;
+  const [bx,by] = faceData.bottomRight;
+
+  ctx.save();
+  ctx.strokeStyle = 'rgba(0,255,80,.65)';
+  ctx.lineWidth   = 2;
+  ctx.setLineDash([7,4]);
+  ctx.strokeRect(tx, ty, bx-tx, by-ty);
+  ctx.setLineDash([]);
+
+  ctx.fillStyle = 'rgba(0,255,80,.9)';
+  ctx.font = '13px VT323, monospace';
+  ctx.fillText('FACE CONFIRMED', tx+2, ty-7);
+
+  // Landmarks
+  faceData.landmarks.forEach(([lx,ly]) => {
+    ctx.fillStyle = 'rgba(255,230,0,.85)';
+    ctx.beginPath(); ctx.arc(lx, ly, 3.5, 0, Math.PI*2); ctx.fill();
+  });
+  ctx.restore();
+}
+
+function drawMosquito(x, y, s) {
+  ctx.save();
+  ctx.translate(x, y);
+
+  // === Wings ===
+  const wf = Math.sin(mosq.wp) * 0.38;
+  function wing(sign) {
+    ctx.save();
+    ctx.rotate(sign*(0.52 - wf));
+    ctx.fillStyle = 'rgba(185,215,255,.55)';
+    ctx.beginPath();
+    ctx.ellipse(sign*s*.55, -s*.28, s*.52, s*.22, sign*0.22, 0, Math.PI*2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(100,145,210,.4)';
+    ctx.lineWidth = 0.8;
+    ctx.stroke();
+    ctx.restore();
+  }
+  wing(-1); wing(1);
+
+  // === Body ===
+  const bg = ctx.createLinearGradient(0,-s*.65, 0, s*.62);
+  bg.addColorStop(0,  '#4e4e28');
+  bg.addColorStop(.5, '#292910');
+  bg.addColorStop(1,  '#3c3c1c');
+  ctx.fillStyle = bg;
+  ctx.beginPath();
+  ctx.ellipse(0, s*.06, s*.17, s*.55, 0, 0, Math.PI*2);
+  ctx.fill();
+
+  // Abdomen segments
+  ctx.strokeStyle = 'rgba(0,0,0,.35)';
+  ctx.lineWidth = 1;
+  for (let i=0; i<4; i++) {
+    const sy2 = -s*.2 + i * s*.22;
+    ctx.beginPath();
+    ctx.moveTo(-s*.14, sy2);
+    ctx.lineTo( s*.14, sy2);
+    ctx.stroke();
+  }
+
+  // === Head ===
+  ctx.fillStyle = '#3e3e1c';
+  ctx.beginPath();
+  ctx.arc(0, -s*.56, s*.22, 0, Math.PI*2);
+  ctx.fill();
+
+  // Red compound eyes
+  ctx.fillStyle = '#ff1a00';
+  ctx.beginPath(); ctx.arc(-s*.1,  -s*.6,  s*.07, 0, Math.PI*2); ctx.fill();
+  ctx.beginPath(); ctx.arc( s*.1,  -s*.6,  s*.07, 0, Math.PI*2); ctx.fill();
+
+  // Proboscis / needle
+  ctx.strokeStyle = '#111';
+  ctx.lineWidth = 1.8;
+  ctx.beginPath();
+  ctx.moveTo(0, -s*.72);
+  ctx.bezierCurveTo(s*.05, -s*.9, s*.02, -s*1.05, 0, -s*1.18);
+  ctx.stroke();
+
+  // === Legs ===
+  ctx.strokeStyle = '#303015';
+  ctx.lineWidth = 1;
+  const legY = [-s*.2, s*.08, s*.35];
+  legY.forEach(ly => {
+    ctx.beginPath();
+    ctx.moveTo(-s*.15, ly);
+    ctx.bezierCurveTo(-s*.5, ly, -s*.62, ly+s*.3, -s*.52, ly+s*.42);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(s*.15, ly);
+    ctx.bezierCurveTo(s*.5, ly, s*.62, ly+s*.3, s*.52, ly+s*.42);
+    ctx.stroke();
+  });
+
+  ctx.restore();
+
+  // === Targeting reticle (spins) ===
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(mosq.angle * 1.2);
+  ctx.strokeStyle = '#ff0000';
+  ctx.lineWidth = 1.6;
+  ctx.setLineDash([5,5]);
+  ctx.beginPath(); ctx.arc(0, 0, s*2.1, 0, Math.PI*2); ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.strokeStyle = 'rgba(255,0,0,.5)';
+  ctx.lineWidth = 1;
+  const cr = s*2.1, cx2 = s*2.6;
+  ctx.beginPath();
+  ctx.moveTo(-cx2,0); ctx.lineTo(-cr,0);
+  ctx.moveTo( cr, 0); ctx.lineTo( cx2,0);
+  ctx.moveTo(0,-cx2); ctx.lineTo(0,-cr);
+  ctx.moveTo(0, cr);  ctx.lineTo(0, cx2);
+  ctx.stroke();
+  ctx.restore();
+
+  // Label
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.fillStyle = '#ff2200';
+  ctx.font = `bold ${Math.max(11,s*.52)}px VT323, monospace`;
+  ctx.textAlign = 'center';
+  const flash = Math.sin(Date.now()/220) > 0 ? '⚠ MOSQUITO ⚠' : '⚠ DANGER! ⚠';
+  ctx.fillText(flash, 0, -s*3.2);
+  ctx.restore();
+}
+
+// ----------------------------------------------------------------
+//  SLAP DETECTION (frame difference)
+// ----------------------------------------------------------------
+function detectSlap() {
+  if (state !== 'active') return;
+  try {
+    const px = ctx.getImageData(0, 0, cvs.width, cvs.height);
+
+    if (prevPx) {
+      let diff = 0;
+      const step = 12;
+      const d = px.data, p = prevPx.data;
+      for (let i=0; i<d.length; i+=4*step) {
+        diff += Math.abs(d[i]-p[i]) + Math.abs(d[i+1]-p[i+1]) + Math.abs(d[i+2]-p[i+2]);
+      }
+      const avg = diff / (d.length / (4*step));
+      motionBuf.push(avg);
+      if (motionBuf.length > 8) motionBuf.shift();
+
+      // Rolling baseline (median of lower half)
+      const sorted = [...motionBuf].sort((a,b)=>a-b);
+      baseMotion = sorted[Math.floor(sorted.length*.4)] || 5;
+
+      // Spike = sudden large motion (lowered threshold for better sensitivity)
+      if (motionBuf.length >= 4 && avg > Math.max(baseMotion*3.5, 15))
+        triggerSlap();
+    }
+
+    prevPx = px;
+  } catch(e) {}
+}
+
+// ----------------------------------------------------------------
+//  TRIGGERS
+// ----------------------------------------------------------------
+function triggerSlap() {
+  if (state !== 'active') return;
+  state = 'revealed';
+  clearInterval(timerIntv);
+  hide('timer'); hide('warning'); hide('corners'); hide('hint');
+  stopBuzz();
+  playSlapSound();
+  $('af-sub').textContent      = '😂 YOU SLAPPED YOURSELF! 😂';
+  $('af-msg').innerHTML        = 'There was NO mosquito, silly! 🦟<br>Happy April Fool\'s Day! 🎉';
+  showAF(false);
+}
+
+function triggerTimeout() {
+  if (state !== 'active') return;
+  state = 'revealed';
+  stopBuzz();
+  $('af-sub').textContent = '😜 YOU WERE TOO SCARED TO SLAP!';
+  $('af-msg').innerHTML   = 'You froze for 30 whole seconds! 🧊<br>Happy April Fool\'s Day! 🎉';
+  showAF(true);
+}
+
+// ----------------------------------------------------------------
+//  APRIL FOOL REVEAL
+// ----------------------------------------------------------------
+function showAF(distort) {
+  const bg  = $('af-bg');
+  bg.width  = window.innerWidth;
+  bg.height = window.innerHeight;
+  const bc  = bg.getContext('2d');
+
+  if (distort && lastFace) {
+    drawDistortedBg(bc, bg.width, bg.height);
+  } else {
+    // Live camera + red tint, keep updating
+    const updateLive = () => {
+      if ($('af').style.display === 'none') return;
+      bc.save();
+      bc.translate(bg.width,0); bc.scale(-1,1);
+      bc.drawImage(vid, 0, 0, bg.width, bg.height);
+      bc.restore();
+      bc.fillStyle = 'rgba(160,0,0,.48)';
+      bc.fillRect(0,0,bg.width,bg.height);
+      requestAnimationFrame(updateLive);
+    };
+    requestAnimationFrame(updateLive);
+  }
+
+  $('af').style.display = 'flex';
+  spawnConfetti();
+}
+
+function drawDistortedBg(bc, W, H) {
+  // Mirror video onto background canvas
+  bc.save();
+  bc.translate(W,0); bc.scale(-1,1);
+  bc.drawImage(vid, 0, 0, W, H);
+  bc.restore();
+
+  const fd = lastFace;
+  if (!fd) return;
+
+  const [tx,ty] = fd.topLeft;
+  const [bx,by] = fd.bottomRight;
+  const fw = bx-tx, fh = by-ty;
+  const cx = (tx+bx)/2, cy = (ty+by)/2;
+  const lm = fd.landmarks;
+
+  // Pixel-level bulge distortion on the face
+  try {
+    const imgData   = bc.getImageData(0, 0, W, H);
+    const distorted = applyBulge(imgData, cx, cy + fh*.08, fw * .72);
+    bc.putImageData(distorted, 0, 0);
+  } catch(e) {}
+
+  // Draw cartoon HUGE OPEN MOUTH
+  if (lm && lm.length >= 4) {
+    const mx = lm[3][0], my = lm[3][1];
+    const mw = fw * .9, mh = fh * .48;
+
+    bc.save();
+    bc.shadowColor = 'rgba(0,0,0,.55)';
+    bc.shadowBlur  = 14;
+
+    // Inside
+    bc.fillStyle = '#b00000';
+    bc.beginPath();
+    bc.ellipse(mx, my, mw/2, mh/2, 0, 0, Math.PI*2);
+    bc.fill();
+    bc.shadowBlur = 0;
+
+    // Teeth
+    bc.fillStyle = '#f4f2ec';
+    const nt = 5, tw = (mw-10) / nt;
+    for (let t=0; t<nt; t++) {
+      const tx2 = mx - mw/2 + 5 + t*tw;
+      rRect(bc, tx2, my-mh/2+5,  tw-4, mh*.38, 4);
+      rRect(bc, tx2, my+mh/2-mh*.38-5, tw-4, mh*.38, 4);
+    }
+
+    // Mouth outline
+    bc.strokeStyle = '#660000'; bc.lineWidth = 3;
+    bc.beginPath();
+    bc.ellipse(mx, my, mw/2, mh/2, 0, 0, Math.PI*2);
+    bc.stroke();
+    bc.restore();
+  }
+
+  // Googly eyes
+  if (lm && lm.length >= 2) {
+    const esize = fw * .24;
+    drawGoogly(bc, lm[0][0], lm[0][1], esize);
+    drawGoogly(bc, lm[1][0], lm[1][1], esize);
+  }
+
+  // Colour tint
+  bc.fillStyle = 'rgba(60,0,80,.35)';
+  bc.fillRect(0,0,W,H);
+}
+
+function applyBulge(imgData, cx, cy, radius) {
+  const src=imgData.data, W=imgData.width, H=imgData.height;
+  const out=new ImageData(W,H); const dst=out.data;
+  const r2=radius*radius;
+  for (let y=0;y<H;y++) {
+    for (let x=0;x<W;x++) {
+      const dx=x-cx, dy=y-cy, d2=dx*dx+dy*dy;
+      let sx=x, sy=y;
+      if (d2<r2) {
+        const f=Math.pow(Math.sqrt(d2)/radius, .58);
+        sx=Math.max(0,Math.min(W-1, Math.round(cx+dx*f)));
+        sy=Math.max(0,Math.min(H-1, Math.round(cy+dy*f)));
+      }
+      const si=(sy*W+sx)*4, di=(y*W+x)*4;
+      dst[di]=src[si]; dst[di+1]=src[si+1];
+      dst[di+2]=src[si+2]; dst[di+3]=src[si+3];
+    }
+  }
+  return out;
+}
+
+function drawGoogly(c, x, y, size) {
+  c.save();
+  // White
+  c.fillStyle='#fff';
+  c.beginPath(); c.arc(x,y,size,0,Math.PI*2); c.fill();
+  c.strokeStyle='#333'; c.lineWidth=size*.09;
+  c.beginPath(); c.arc(x,y,size,0,Math.PI*2); c.stroke();
+  // Iris (surprised = up)
+  const ix=x+(Math.random()-.5)*size*.3, iy=y-size*.28;
+  c.fillStyle='#4499ee';
+  c.beginPath(); c.arc(ix,iy,size*.55,0,Math.PI*2); c.fill();
+  // Pupil
+  c.fillStyle='#000';
+  c.beginPath(); c.arc(ix,iy,size*.28,0,Math.PI*2); c.fill();
+  // Shine
+  c.fillStyle='#fff';
+  c.beginPath(); c.arc(ix+size*.11,iy-size*.11,size*.1,0,Math.PI*2); c.fill();
+  c.restore();
+}
+
+function rRect(c, x, y, w, h, r) {
+  c.beginPath();
+  c.moveTo(x+r,y); c.lineTo(x+w-r,y);
+  c.quadraticCurveTo(x+w,y,x+w,y+r);
+  c.lineTo(x+w,y+h-r);
+  c.quadraticCurveTo(x+w,y+h,x+w-r,y+h);
+  c.lineTo(x+r,y+h);
+  c.quadraticCurveTo(x,y+h,x,y+h-r);
+  c.lineTo(x,y+r);
+  c.quadraticCurveTo(x,y,x+r,y);
+  c.closePath(); c.fill();
+}
+
+// ----------------------------------------------------------------
+//  AUDIO
+// ----------------------------------------------------------------
+function startBuzz() {
+  try {
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    oscNode  = audioCtx.createOscillator();
+    gainNode = audioCtx.createGain();
+
+    // LFO for realistic buzz modulation
+    const lfo = audioCtx.createOscillator();
+    const lg  = audioCtx.createGain();
+    lfo.frequency.value = 28; lg.gain.value = 55;
+    lfo.connect(lg); lg.connect(oscNode.frequency);
+    lfo.start();
+
+    oscNode.type = 'sawtooth';
+    oscNode.frequency.value = 160;
+    gainNode.gain.value = 0.01;
+
+    oscNode.connect(gainNode);
+    gainNode.connect(audioCtx.destination);
+    oscNode.start();
+  } catch(e) {}
+}
+
+function stopBuzz() {
+  try { if (oscNode) { oscNode.stop(); oscNode=null; } } catch(e) {}
+}
+
+function playSlapSound() {
+  try {
+    const ac   = new (window.AudioContext || window.webkitAudioContext)();
+    const sr   = ac.sampleRate;
+    const len  = sr * .14;
+    const buf  = ac.createBuffer(1, len, sr);
+    const data = buf.getChannelData(0);
+    for (let i=0; i<len; i++)
+      data[i] = (Math.random()*2-1) * Math.exp(-i/(sr*.022));
+
+    const src = ac.createBufferSource();
+    src.buffer = buf;
+    const flt = ac.createBiquadFilter();
+    flt.type='bandpass'; flt.frequency.value=1600; flt.Q.value=.7;
+    const g = ac.createGain(); g.gain.value = 3.5;
+    src.connect(flt); flt.connect(g); g.connect(ac.destination);
+    src.start();
+
+    // Reverb tail
+    const rev = ac.createConvolver();
+    const rb  = ac.createBuffer(1, sr*.4, sr);
+    const rd  = rb.getChannelData(0);
+    for (let i=0;i<rd.length;i++) rd[i]=(Math.random()*2-1)*Math.exp(-i/(sr*.08));
+    rev.buffer=rb;
+    const rg=ac.createGain(); rg.gain.value=0.4;
+    src.connect(rev); rev.connect(rg); rg.connect(ac.destination);
+  } catch(e) {}
+}
+
+// ----------------------------------------------------------------
+//  CONFETTI
+// ----------------------------------------------------------------
+function spawnConfetti() {
+  const colors=['#ff0000','#ff6600','#ffff00','#00ff66','#00ccff','#ff00cc','#ffffff'];
+  const af=$('af');
+
+  function batch(n) {
+    for (let i=0;i<n;i++) {
+      const el=document.createElement('div');
+      el.className='confetti';
+      const sz=7+Math.random()*11;
+      el.style.cssText=`
+        left:${Math.random()*100}%;
+        top:-20px;
+        width:${sz}px; height:${sz}px;
+        background:${colors[Math.floor(Math.random()*colors.length)]};
+        border-radius:${Math.random()>.5?'50%':'3px'};
+        animation:fall ${2.2+Math.random()*3}s ${Math.random()*.5}s linear forwards;
+      `;
+      af.appendChild(el);
+      setTimeout(()=>el.remove(), 6500);
+    }
+  }
+
+  batch(30);
+  const iv=setInterval(()=>batch(18), 1400);
+  setTimeout(()=>clearInterval(iv), 12000);
+}
+
+// ----------------------------------------------------------------
+//  START
+// ----------------------------------------------------------------
+window.addEventListener('load', init);
+</script>
+</body>
+</html>
